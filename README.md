@@ -2,7 +2,7 @@
 
 Triages your unread Gmail every 15 minutes on Cloud Run. [TypeSafe Jev](https://docs.typesafe.ai)
 scores every email (important? worth a summary line? contains an event?) and Claude Haiku is
-only called to pull out event details when Jev thinks there is one. Thresholds are at the top
+only called to pull out event or delivery details when Jev thinks there is one. Thresholds are at the top
 of `agent.py`; `--dry-run` prints each email's scores so you can tune them.
 
 - **Important email** → instant Telegram alert, left unread and moved to "Important mail"
@@ -13,8 +13,13 @@ of `agent.py`; `--dry-run` prints each email's scores so you can tune them.
   Sent right away if the event is before the next debrief, otherwise in the debrief.
   Each proposal is sent once; an untapped one expires (buttons removed) when the event
   starts. Repeat emails about an event you already have pending or skipped are ignored.
+- **Deliveries** → order, shipping and pickup emails are tracked per package (matched by
+  tracking number or order). You get a 📦 Telegram update whenever a package's status changes
+  (that replaces the normal alert, and the email is marked read). Once a package is delivered
+  it stops being tracked. Packages with no news for 30 days are dropped.
 - **Morning debrief** → 07:00 Mon–Fri (Europe/Stockholm) on Telegram: alerts, calendar
-  changes, every email handled, and new event proposals. Weekend activity rolls into Monday.
+  changes, the current status of every package on its way, every email handled, and new
+  event proposals. Weekend activity rolls into Monday.
 
 Button taps are picked up by the next 15-minute run (no web server needed), so it can take
 up to 15 minutes for an approved event to appear.

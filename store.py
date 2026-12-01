@@ -99,3 +99,19 @@ def claim_proposal(proposal_id: str, status: str) -> dict | None:
     so a double tap or overlapping runs can't create the same event twice."""
     ref = db().collection("proposals").document(proposal_id)
     return _claim(db().transaction(), ref, status)
+
+
+def active_deliveries() -> list[tuple[str, dict]]:
+    """Packages on their way. Delivered ones are deleted, so everything here is open."""
+    return [(doc.id, doc.to_dict()) for doc in db().collection("deliveries").stream()]
+
+
+def save_delivery(delivery_id: str | None, delivery: dict) -> str:
+    ref = (db().collection("deliveries").document(delivery_id) if delivery_id
+           else db().collection("deliveries").document())
+    ref.set({**delivery, "updated_at": now()}, merge=True)
+    return ref.id
+
+
+def delete_delivery(delivery_id: str) -> None:
+    db().collection("deliveries").document(delivery_id).delete()
