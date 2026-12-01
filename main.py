@@ -87,7 +87,8 @@ def triage(dry_run: bool = False) -> None:
         unsent = [i["proposal"] for i in agent.dry_activity
                   if i["kind"] == "dry_proposal" and not i["proposal"].get("sent_at")]
         print("\n[dry-run] Debrief preview:\n")
-        print(format_debrief(agent.dry_activity, store.now(), len(unsent)))
+        print(format_debrief(agent.dry_activity, store.now(), len(unsent),
+                             [d for _, d in agent.tracked_deliveries()]))
         for i, p in enumerate(unsent):
             agent.send_proposal(f"dry-{i}", p)
 
@@ -97,7 +98,8 @@ def _mail_line(t: dict) -> str:
     return f"{html.escape(sender)}: {html.escape(t['summary'])}"
 
 
-def format_debrief(items: list[dict], since, new_proposals: int) -> str:
+def format_debrief(items: list[dict], since, new_proposals: int,
+                   deliveries: list[dict] = ()) -> str:
     by_kind = lambda kind: [i for i in items if i["kind"] == kind]  # noqa: E731
 
     triaged = by_kind("triaged")
@@ -117,6 +119,9 @@ def format_debrief(items: list[dict], since, new_proposals: int) -> str:
         lines.append("\n📅 <b>Calendar</b>")
         lines += [f"• Added: {html.escape(e['summary'])} ({e['start']})" for e in created]
         lines += [f"• Skipped: {html.escape(e['summary'])}" for e in declined]
+    if deliveries:
+        lines.append(f"\n📦 <b>Deliveries ({len(deliveries)})</b>")
+        lines += [f"• {agent.format_delivery(d)}" for d in deliveries]
     # Below the alert threshold, only bills stay unread.
     bills = [t for t in triaged if not t.get("marked_read")
              and t.get("scores", {}).get("important", 1) < agent.ALERT_AT]
@@ -143,12 +148,14 @@ def debrief() -> None:
     items = store.activity_since(since)
 
     expire_proposals()
+    agent.prune_stale_deliveries()
+    deliveries = sorted((d for _, d in store.active_deliveries()), key=lambda d: d["updated_at"])
     # Only proposals that waited for the debrief; ones already sent are never re-sent.
     # A missing sent_at (proposals from before it existed) counts as already sent.
     unsent = [(pid, p) for pid, p in store.pending_proposals()
               if "sent_at" in p and p["sent_at"] is None]
 
-    telegram_bot.send(format_debrief(items, since, len(unsent)))
+    telegram_bot.send(format_debrief(items, since, len(unsent), deliveries))
     for proposal_id, p in unsent:
         agent.send_proposal(proposal_id, p)
     store.set_state(last_debrief_at=now)
